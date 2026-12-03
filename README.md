@@ -141,6 +141,16 @@ I’m Jamal Nadeem — a Computer Science student and Automation Specialist pass
 
 ---
 
+### 🎁 2026 GitHub Wrapped
+
+<div align="center">
+
+[![My 2026 GitHub Wrapped](https://git-wrapped.com/api/github/wrapped-card?username=beginnercodee&theme=0)](https://git-wrapped.com/profiles/beginnercodee)
+
+</div>
+
+---
+
 <div align="center">
   <sub>Generated automatically by <a href="https://github.com/beginnercodee/beginnercodee/actions">GitHub Actions</a> • Self-hosted &amp; Deterministic</sub>
 </div>
