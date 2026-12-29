@@ -9,7 +9,7 @@
   
   <!-- Bar -->
   <rect x="24" y="50" width="512" height="10" rx="5" fill="#21262d"/>
-  <rect x="24.0" y="50" width="246.8" height="10" rx="2" fill="#3178c6"/><rect x="270.8" y="50" width="82.0" height="10" rx="2" fill="#e34c26"/><rect x="352.8" y="50" width="74.8" height="10" rx="2" fill="#f1e05a"/><rect x="427.7" y="50" width="47.2" height="10" rx="2" fill="#DA5B0B"/><rect x="474.9" y="50" width="38.8" height="10" rx="2" fill="#663399"/><rect x="513.7" y="50" width="15.5" height="10" rx="2" fill="#3572A5"/>
+  <rect x="24.0" y="50" width="246.9" height="10" rx="2" fill="#3178c6"/><rect x="270.9" y="50" width="82.0" height="10" rx="2" fill="#e34c26"/><rect x="352.9" y="50" width="74.8" height="10" rx="2" fill="#f1e05a"/><rect x="427.7" y="50" width="47.2" height="10" rx="2" fill="#DA5B0B"/><rect x="474.9" y="50" width="38.8" height="10" rx="2" fill="#663399"/><rect x="513.7" y="50" width="15.5" height="10" rx="2" fill="#3572A5"/>
 
   <!-- Legend -->
   
