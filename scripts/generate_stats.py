@@ -14,13 +14,12 @@ import sys
 import json
 import urllib.request
 import urllib.error
+import tempfile
+from pathlib import Path
 from datetime import datetime, timezone, timedelta
 
 GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
 GH_LOGIN = os.environ.get("GH_LOGIN", "beginnercodee")
-
-if not GITHUB_TOKEN:
-    print("Warning: GITHUB_TOKEN is not set. API calls may fail or be heavily rate-limited.", file=sys.stderr)
 
 GRAPHQL_URL = "https://api.github.com/graphql"
 
@@ -37,16 +36,18 @@ def fetch_graphql(query, variables):
     )
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-            if "errors" in data:
-                print("GraphQL errors:", data["errors"], file=sys.stderr)
-            return data.get("data", {})
-    except urllib.error.HTTPError as e:
-        print(f"HTTP Error {e.code}: {e.read().decode('utf-8')}", file=sys.stderr)
-        return {}
-    except Exception as e:
-        print(f"Request failed: {e}", file=sys.stderr)
-        return {}
+            payload = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"GitHub API returned HTTP {exc.code}") from exc
+    except (OSError, ValueError) as exc:
+        raise RuntimeError("Unable to read a valid GitHub API response") from exc
+
+    if not isinstance(payload, dict) or payload.get("errors"):
+        raise RuntimeError("GitHub GraphQL returned errors or an invalid response")
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        raise RuntimeError("GitHub GraphQL returned no data")
+    return data
 
 def get_stats_data(login):
     now_utc = datetime.now(timezone.utc)
@@ -380,67 +381,73 @@ def generate_year_svg(user_data, output_path="year.svg"):
     with open(output_path, "w", encoding="utf-8") as f:
         f.write(svg)
 
-def get_fallback_data(login):
-    now_utc = datetime.now(timezone.utc)
-    today = now_utc.date()
-    # Generate 52 weeks of baseline contribution data
-    weeks = []
-    for w in range(52):
-        days = []
-        for d in range(7):
-            days.append({
-                "date": (today - timedelta(days=(51-w)*7 + (6-d))).isoformat(),
-                "contributionCount": 1 if (w + d) % 3 == 0 else (3 if (w * d) % 5 == 0 else 0),
-                "weekday": d
-            })
-        weeks.append({"contributionDays": days})
+def validate_user_data(user):
+    """Reject missing or malformed API fields rather than drawing false zeroes."""
+    def require(mapping, key, expected_type):
+        if not isinstance(mapping, dict) or not isinstance(mapping.get(key), expected_type):
+            raise ValueError(f"Missing or invalid GitHub response field: {key}")
+        return mapping[key]
 
-    return {
-        "user": {
-            "name": login,
-            "contributionsCollection": {
-                "totalCommitContributions": 142,
-                "totalIssueContributions": 8,
-                "totalPullRequestContributions": 19,
-                "totalPullRequestReviewContributions": 4,
-                "restrictedContributionsCount": 0,
-                "contributionCalendar": {
-                    "totalContributions": 173,
-                    "weeks": weeks
-                }
-            },
-            "repositories": {
-                "nodes": [
-                    {"name": "repo1", "languages": {"edges": [{"size": 180000, "node": {"name": "TypeScript", "color": "#3178c6"}}]}},
-                    {"name": "repo2", "languages": {"edges": [{"size": 140000, "node": {"name": "Python", "color": "#3572A5"}}]}},
-                    {"name": "repo3", "languages": {"edges": [{"size": 95000, "node": {"name": "JavaScript", "color": "#f1e05a"}}]}},
-                    {"name": "repo4", "languages": {"edges": [{"size": 60000, "node": {"name": "HTML", "color": "#e34c26"}}]}},
-                    {"name": "repo5", "languages": {"edges": [{"size": 45000, "node": {"name": "CSS", "color": "#563d7c"}}]}}
-                ]
-            }
-        }
-    }
+    def count(mapping, key):
+        value = require(mapping, key, int)
+        if isinstance(value, bool) or value < 0:
+            raise ValueError(f"Invalid GitHub response count: {key}")
+        return value
+
+    collection = require(user, "contributionsCollection", dict)
+    for key in ("totalCommitContributions", "totalPullRequestContributions",
+                "totalIssueContributions", "totalPullRequestReviewContributions"):
+        count(collection, key)
+    calendar = require(collection, "contributionCalendar", dict)
+    count(calendar, "totalContributions")
+    weeks = require(calendar, "weeks", list)
+    if not weeks:
+        raise ValueError("GitHub response contained no contribution calendar")
+    for week in weeks:
+        days = require(week, "contributionDays", list)
+        if not days:
+            raise ValueError("GitHub response contained an empty contribution week")
+        for day in days:
+            datetime.strptime(require(day, "date", str), "%Y-%m-%d")
+            count(day, "contributionCount")
+            if count(day, "weekday") > 6:
+                raise ValueError("Invalid GitHub response weekday")
+    repositories = require(user, "repositories", dict)
+    for repo in require(repositories, "nodes", list):
+        languages = require(repo, "languages", dict)
+        for edge in require(languages, "edges", list):
+            count(edge, "size")
+            node = require(edge, "node", dict)
+            require(node, "name", str)
+
 
 def main():
     print(f"Fetching GitHub activity data for @{GH_LOGIN}...")
-    user = None
-    if GITHUB_TOKEN:
+    try:
+        if not GITHUB_TOKEN:
+            raise RuntimeError("GITHUB_TOKEN is not set")
         data = get_stats_data(GH_LOGIN)
-        user = data.get("user")
+        user = data.get("user") if isinstance(data, dict) else None
+        validate_user_data(user)
+        today = datetime.now(timezone.utc).date()
 
-    if not user:
-        print("Note: Running in offline / fallback mode (provide GITHUB_TOKEN for live stats).")
-        user = get_fallback_data(GH_LOGIN)["user"]
+        # Render all four cards in a staging directory first. A failed fetch,
+        # validation, or render must not overwrite the previous published cards.
+        with tempfile.TemporaryDirectory(prefix=".stats-", dir=".") as staging:
+            staged = Path(staging)
+            generate_stats_svg(user, staged / "stats.svg")
+            generate_streak_svg(user, today, staged / "streak.svg")
+            generate_langs_svg(user, staged / "langs.svg")
+            generate_year_svg(user, staged / "year.svg")
+            for name in ("stats.svg", "streak.svg", "langs.svg", "year.svg"):
+                os.replace(staged / name, name)
+    except (RuntimeError, ValueError, OSError) as exc:
+        print(f"Stats refresh failed; no new cards published: {exc}", file=sys.stderr)
+        return 1
 
-    now_utc = datetime.now(timezone.utc)
-    today = now_utc.date()
-
-    generate_stats_svg(user, "stats.svg")
-    generate_streak_svg(user, today, "streak.svg")
-    generate_langs_svg(user, "langs.svg")
-    generate_year_svg(user, "year.svg")
     print("Successfully generated stats.svg, streak.svg, langs.svg, and year.svg.")
+    return 0
+
 
 if __name__ == "__main__":
-    main()
-
+    sys.exit(main())
