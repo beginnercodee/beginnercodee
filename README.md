@@ -14,7 +14,7 @@ Building reliable AI systems, business automations, and web applications.
 
 ## About me
 
-I'm a Computer Science graduate from Sir Syed University of Engineering & Technology, Karachi, and the Team Lead of CRM & Agentic AI at EditVista Ltd. I also lead the development of CodeSprint as its founder.
+I'm a Computer Science graduate from Sir Syed University of Engineering & Technology, Karachi, and the Team Lead of CRM & Agentic AI at EditVista Ltd. I also lead the development of CodeSprint as its co-founder.
 
 - Built 200+ production automations using n8n, GoHighLevel, APIs, and LLM integrations.
 - Building full-stack applications with Next.js, TypeScript, and backend services.
